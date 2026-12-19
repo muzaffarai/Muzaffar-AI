@@ -100,7 +100,7 @@ with st.sidebar:
                     f"CONTENT:\n{source_text[:15000]}"
                 )
                 resp = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3.5-flash",
                     contents=prompt,
                     config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
                 )
@@ -138,7 +138,7 @@ if user_input:
     with st.chat_message("assistant"):
         with st.spinner("سوچ رہا ہے..."):
             resp = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash",
                 contents=history_contents,
                 config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
             )
