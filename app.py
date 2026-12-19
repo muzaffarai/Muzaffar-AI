@@ -77,22 +77,57 @@ def speak_button(text: str, key_suffix: str):
     safe_text = json.dumps(text[:4000])
     html = f"""
     <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
-      <button id="play_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;"
-        onclick="window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance({safe_text}); window.speechSynthesis.speak(u);">
+      <button id="play_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;">
         🔊 Listen
       </button>
-      <button id="stop_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;"
-        onclick="window.speechSynthesis.cancel();">
+      <button id="stop_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;">
         ⏹ Stop
       </button>
+      <span id="status_{key_suffix}" style="font-size:12px;opacity:0.8;"></span>
     </div>
+    <script>
+      (function() {{
+        const synth = window.speechSynthesis || (window.parent && window.parent.speechSynthesis);
+        const playBtn = document.getElementById("play_{key_suffix}");
+        const stopBtn = document.getElementById("stop_{key_suffix}");
+        const statusEl = document.getElementById("status_{key_suffix}");
+        const text = {safe_text};
+
+        if (!synth) {{
+          statusEl.textContent = "TTS not supported";
+          return;
+        }}
+
+        playBtn.onclick = () => {{
+          try {{
+            synth.cancel();
+            setTimeout(() => {{
+              const u = new SpeechSynthesisUtterance(text);
+              const voices = synth.getVoices ? synth.getVoices() : [];
+              if (voices.length) u.voice = voices[0];
+              u.onerror = () => {{ statusEl.textContent = "Blocked/Error"; }};
+              u.onend = () => {{ statusEl.textContent = ""; }};
+              statusEl.textContent = "Playing...";
+              synth.speak(u);
+            }}, 80);
+          }} catch (err) {{
+            statusEl.textContent = "Error";
+          }}
+        }};
+
+        stopBtn.onclick = () => {{
+          synth.cancel();
+          statusEl.textContent = "";
+        }};
+      }})();
+    </script>
     """
-    components.html(html, height=42)
+    components.html(html, height=46)
 
 
 api_key = get_api_key()
 if not api_key:
-    st.error("Streamlit Secrets में `GEMINI_API_KEY` सेट नहीं है।")
+    st.error("Streamlit Secrets mein `GEMINI_API_KEY` set nahi hai.")
     st.stop()
 
 client = get_client(api_key)
@@ -122,9 +157,9 @@ with st.sidebar:
     )
     if st.button("Generate Edited PDF"):
         if not uploaded_pdf:
-            st.warning("पहले एक PDF अपलोड करें।")
+            st.warning("Pehle ek PDF upload karein.")
         else:
-            with st.spinner("PDF प्रोसेस हो रही है..."):
+            with st.spinner("PDF process ho rahi hai..."):
                 pdf_text = extract_pdf_text(uploaded_pdf)
                 prompt = (
                     f"Instructions: {pdf_instructions or 'Clean up and summarize this PDF.'}\n\n"
@@ -140,9 +175,9 @@ with st.sidebar:
                     st.session_state.edited_pdf_bytes = build_pdf_bytes(
                         f"Edited - {uploaded_pdf.name}", edited_text
                     )
-                    st.success("Edited PDF तैयार है!")
+                    st.success("Edited PDF taiyar hai!")
                 except Exception as e:
-                    st.error(f"PDF जनरेट करने में एरर: {e}")
+                    st.error(f"PDF generate karne mein error: {e}")
 
     if st.session_state.edited_pdf_bytes:
         st.download_button(
@@ -181,14 +216,14 @@ if user_prompt:
         )
 
     with st.chat_message("assistant"):
-        with st.spinner("सोच रहा हूँ..."):
+        with st.spinner("Soch raha hoon..."):
             try:
                 resp = client.models.generate_content(
                     model=model_name,
                     contents=contents,
                     config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
                 )
-                reply = (resp.text or "").strip() or "कोई जवाब नहीं आया।"
+                reply = (resp.text or "").strip() or "Koi jawab nahi aaya."
             except Exception as e:
                 reply = f"API Error: {e}"
 
