@@ -41,6 +41,11 @@ def get_api_key() -> str:
     return ""
 
 
+def create_empty_chat() -> tuple[str, dict]:
+    chat_id = str(uuid.uuid4())[:8]
+    return chat_id, {"title": "New Chat", "messages": []}
+
+
 def load_chats_from_disk() -> dict:
     if os.path.exists(HISTORY_FILE):
         try:
@@ -50,8 +55,8 @@ def load_chats_from_disk() -> dict:
                     return data
         except Exception:
             pass
-    first_id = str(uuid.uuid4())[:8]
-    return {first_id: {"title": "New Chat", "messages": []}}
+    first_id, first_chat = create_empty_chat()
+    return {first_id: first_chat}
 
 
 def save_chats_to_disk(chats: dict):
@@ -290,9 +295,9 @@ if not api_key:
 
 client = get_client(api_key)
 
-if "chats" not in st.session_state:
+if "chats" not in st.session_state or not st.session_state.chats:
     st.session_state.chats = load_chats_from_disk()
-if "active_chat_id" not in st.session_state:
+if "active_chat_id" not in st.session_state or st.session_state.active_chat_id not in st.session_state.chats:
     st.session_state.active_chat_id = next(iter(st.session_state.chats.keys()))
 if "edited_pdf_bytes" not in st.session_state:
     st.session_state.edited_pdf_bytes = None
@@ -304,20 +309,39 @@ active_chat = st.session_state.chats[st.session_state.active_chat_id]
 with st.sidebar:
     st.header("💬 Chats")
     if st.button("➕ New Chat", use_container_width=True):
-        new_id = str(uuid.uuid4())[:8]
-        st.session_state.chats[new_id] = {"title": "New Chat", "messages": []}
+        new_id, new_chat = create_empty_chat()
+        st.session_state.chats[new_id] = new_chat
         st.session_state.active_chat_id = new_id
         save_chats_to_disk(st.session_state.chats)
         st.rerun()
 
     for chat_id in reversed(list(st.session_state.chats.keys())):
         chat_obj = st.session_state.chats[chat_id]
-        label = ("▶ " if chat_id == st.session_state.active_chat_id else "📄 ") + chat_obj["title"][:28]
-        if st.button(label, key=f"chat_{chat_id}", use_container_width=True):
-            st.session_state.active_chat_id = chat_id
-            st.rerun()
+        col_chat, col_menu = st.columns([5, 1])
+        with col_chat:
+            label = ("▶ " if chat_id == st.session_state.active_chat_id else "📄 ") + chat_obj["title"][:26]
+            if st.button(label, key=f"chat_{chat_id}", use_container_width=True):
+                st.session_state.active_chat_id = chat_id
+                st.rerun()
+        with col_menu:
+            with st.popover("⋮"):
+                if st.button("🧹 Clear", key=f"clear_{chat_id}", use_container_width=True):
+                    st.session_state.chats[chat_id]["messages"] = []
+                    st.session_state.chats[chat_id]["title"] = "New Chat"
+                    save_chats_to_disk(st.session_state.chats)
+                    st.rerun()
+                if st.button("🗑️ Delete", key=f"del_{chat_id}", use_container_width=True):
+                    del st.session_state.chats[chat_id]
+                    if not st.session_state.chats:
+                        fallback_id, fallback_chat = create_empty_chat()
+                        st.session_state.chats[fallback_id] = fallback_chat
+                        st.session_state.active_chat_id = fallback_id
+                    elif st.session_state.active_chat_id == chat_id:
+                        st.session_state.active_chat_id = next(reversed(st.session_state.chats.keys()))
+                    save_chats_to_disk(st.session_state.chats)
+                    st.rerun()
 
-    if st.button("🗑️ Clear Current Chat", use_container_width=True):
+    if st.button("🧹 Clear Current Chat", use_container_width=True):
         active_chat["messages"] = []
         active_chat["title"] = "New Chat"
         save_chats_to_disk(st.session_state.chats)
