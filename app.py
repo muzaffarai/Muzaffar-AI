@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import uuid
 import streamlit as st
 import streamlit.components.v1 as components
 from google import genai
@@ -15,16 +17,16 @@ SYSTEM_PROMPT = (
     "You are Muzaffar AI, a helpful, concise, and accurate assistant. "
     "Reply in the same language the user uses unless asked otherwise."
 )
+HISTORY_FILE = "muzaffar_chats_history.json"
 
 VOICE_PRESETS = {
-    "Female - Aria (Natural)": {"gender": "female", "hints": ["aria", "jenny", "michelle", "female"], "rate": 1.0, "pitch": 1.06},
-    "Female - Zira (Clear)": {"gender": "female", "hints": ["zira", "samantha", "hazel", "female"], "rate": 1.0, "pitch": 1.08},
-    "Female - Google EN/HI": {"gender": "female", "hints": ["google uk english female", "google हिन्दी", "heera", "swara", "female"], "rate": 0.98, "pitch": 1.05},
-    "Female - Soft": {"gender": "female", "hints": ["samantha", "victoria", "clara", "female"], "rate": 0.95, "pitch": 1.12},
-    "Male - Guy (Natural)": {"gender": "male", "hints": ["guy", "ryan", "christopher", "male"], "rate": 1.0, "pitch": 0.96},
-    "Male - David (Classic)": {"gender": "male", "hints": ["david", "mark", "daniel", "male"], "rate": 1.0, "pitch": 0.92},
-    "Male - Google EN": {"gender": "male", "hints": ["google uk english male", "rishi", "male"], "rate": 0.98, "pitch": 0.95},
-    "Male - Deep": {"gender": "male", "hints": ["daniel", "george", "arthur", "male"], "rate": 0.94, "pitch": 0.86},
+    "Auto Default (Most Reliable)": {"hints": [], "gender": "auto", "rate": 1.0, "pitch": 1.0},
+    "Female - Aria (Natural)": {"hints": ["aria", "jenny", "michelle", "female"], "gender": "female", "rate": 1.0, "pitch": 1.05},
+    "Female - Zira (Clear)": {"hints": ["zira", "samantha", "hazel", "female"], "gender": "female", "rate": 1.0, "pitch": 1.08},
+    "Female - Google EN/HI": {"hints": ["google uk english female", "google हिन्दी", "heera", "swara", "female"], "gender": "female", "rate": 0.98, "pitch": 1.05},
+    "Male - Guy (Natural)": {"hints": ["guy", "ryan", "christopher", "male"], "gender": "male", "rate": 1.0, "pitch": 0.96},
+    "Male - David (Classic)": {"hints": ["david", "mark", "daniel", "male"], "gender": "male", "rate": 1.0, "pitch": 0.92},
+    "Male - Google EN": {"hints": ["google uk english male", "rishi", "male"], "gender": "male", "rate": 0.98, "pitch": 0.95},
 }
 
 
@@ -37,6 +39,27 @@ def get_api_key() -> str:
     if "GEMINI_API_KEY" in st.secrets and st.secrets["GEMINI_API_KEY"]:
         return st.secrets["GEMINI_API_KEY"]
     return ""
+
+
+def load_chats_from_disk() -> dict:
+    if os.path.exists(HISTORY_FILE):
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict) and data:
+                    return data
+        except Exception:
+            pass
+    first_id = str(uuid.uuid4())[:8]
+    return {first_id: {"title": "New Chat", "messages": []}}
+
+
+def save_chats_to_disk(chats: dict):
+    try:
+        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(chats, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 def extract_pdf_text(uploaded_file) -> str:
@@ -85,7 +108,7 @@ def build_pdf_bytes(title: str, content: str) -> bytes:
 
 
 def speak_button(text: str, key_suffix: str, voice_label: str):
-    preset = VOICE_PRESETS.get(voice_label, VOICE_PRESETS["Female - Aria (Natural)"])
+    preset = VOICE_PRESETS.get(voice_label, VOICE_PRESETS["Auto Default (Most Reliable)"])
     safe_text = json.dumps(text[:4000])
     hints_json = json.dumps(preset["hints"])
     gender_json = json.dumps(preset["gender"])
@@ -100,7 +123,7 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
       <button id="stop_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;">
         ⏹ Stop
       </button>
-      <span id="status_{key_suffix}" style="font-size:12px;opacity:0.8;"></span>
+      <span id="status_{key_suffix}" style="font-size:12px;opacity:0.85;"></span>
     </div>
     <script>
       (function() {{
@@ -118,6 +141,7 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
         }}
 
         function pickVoice() {{
+          if (gender === "auto") return null;
           const voices = synth.getVoices ? synth.getVoices() : [];
           if (!voices.length) return null;
 
@@ -134,30 +158,48 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
             const match = voices.find(v => (v.name || "").toLowerCase().includes(h));
             if (match) return match;
           }}
-          return voices[0];
+          return null;
+        }}
+
+        function startSpeak() {{
+          try {{
+            if (synth.speaking || synth.pending) {{
+              synth.cancel();
+            }}
+            const u = new SpeechSynthesisUtterance(text);
+            const chosen = pickVoice();
+            if (chosen) u.voice = chosen;
+            u.rate = {rate};
+            u.pitch = {pitch};
+            u.onstart = () => {{
+              statusEl.textContent = chosen ? "Playing (" + chosen.name + ")" : "Playing (Default)";
+            }};
+            u.onerror = (e) => {{
+              statusEl.textContent = "Audio error: " + (e.error || "check system TTS/volume");
+            }};
+            u.onend = () => {{
+              statusEl.textContent = "";
+            }};
+            synth.speak(u);
+          }} catch (err) {{
+            statusEl.textContent = "Error starting TTS";
+          }}
         }}
 
         playBtn.onclick = () => {{
-          try {{
-            synth.cancel();
-            setTimeout(() => {{
-              const u = new SpeechSynthesisUtterance(text);
-              const chosen = pickVoice();
-              if (chosen) u.voice = chosen;
-              u.rate = {rate};
-              u.pitch = {pitch};
-              u.onerror = () => {{ statusEl.textContent = "Blocked/Error"; }};
-              u.onend = () => {{ statusEl.textContent = ""; }};
-              statusEl.textContent = chosen ? "Playing (" + chosen.name + ")" : "Playing...";
-              synth.speak(u);
-            }}, 80);
-          }} catch (err) {{
-            statusEl.textContent = "Error";
+          if (synth.getVoices && synth.getVoices().length === 0) {{
+            synth.onvoiceschanged = () => {{
+              synth.onvoiceschanged = null;
+              startSpeak();
+            }};
+            setTimeout(startSpeak, 200);
+          }} else {{
+            setTimeout(startSpeak, 60);
           }}
         }};
 
         stopBtn.onclick = () => {{
-          synth.cancel();
+          try {{ synth.cancel(); }} catch (e) {{}}
           statusEl.textContent = "";
         }};
       }})();
@@ -241,38 +283,6 @@ def voice_input_bar(lang_code: str = "ur-PK"):
     components.html(html, height=44)
 
 
-def run_assistant_turn(client: genai.Client, model_name: str, prompt_text: str, uploaded_img):
-    st.session_state.messages.append({"role": "user", "content": prompt_text})
-    with st.chat_message("user"):
-        st.markdown(prompt_text)
-
-    contents = []
-    for m in st.session_state.messages[-8:]:
-        contents.append(f"{m['role'].upper()}: {m['content']}")
-
-    if uploaded_img is not None:
-        img_bytes = uploaded_img.getvalue()
-        contents.append(
-            types.Part.from_bytes(data=img_bytes, mime_type=uploaded_img.type or "image/jpeg")
-        )
-
-    with st.chat_message("assistant"):
-        with st.spinner("سوچ رہا ہوں..."):
-            try:
-                resp = client.models.generate_content(
-                    model=model_name,
-                    contents=contents,
-                    config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-                )
-                reply = (resp.text or "").strip() or "کوئی جواب نہیں آیا۔"
-            except Exception as e:
-                reply = f"API Error: {e}"
-
-        st.markdown(reply)
-        st.session_state.messages.append({"role": "assistant", "content": reply})
-        speak_button(reply, f"live_{len(st.session_state.messages)}", voice_label=st.session_state.voice_choice)
-
-
 api_key = get_api_key()
 if not api_key:
     st.error("Streamlit Secrets میں `GEMINI_API_KEY` سیٹ نہیں ہے۔")
@@ -280,14 +290,40 @@ if not api_key:
 
 client = get_client(api_key)
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+if "chats" not in st.session_state:
+    st.session_state.chats = load_chats_from_disk()
+if "active_chat_id" not in st.session_state:
+    st.session_state.active_chat_id = next(iter(st.session_state.chats.keys()))
 if "edited_pdf_bytes" not in st.session_state:
     st.session_state.edited_pdf_bytes = None
 if "voice_choice" not in st.session_state:
-    st.session_state.voice_choice = "Female - Aria (Natural)"
+    st.session_state.voice_choice = "Auto Default (Most Reliable)"
+
+active_chat = st.session_state.chats[st.session_state.active_chat_id]
 
 with st.sidebar:
+    st.header("💬 Chats")
+    if st.button("➕ New Chat", use_container_width=True):
+        new_id = str(uuid.uuid4())[:8]
+        st.session_state.chats[new_id] = {"title": "New Chat", "messages": []}
+        st.session_state.active_chat_id = new_id
+        save_chats_to_disk(st.session_state.chats)
+        st.rerun()
+
+    for chat_id in reversed(list(st.session_state.chats.keys())):
+        chat_obj = st.session_state.chats[chat_id]
+        label = ("▶ " if chat_id == st.session_state.active_chat_id else "📄 ") + chat_obj["title"][:28]
+        if st.button(label, key=f"chat_{chat_id}", use_container_width=True):
+            st.session_state.active_chat_id = chat_id
+            st.rerun()
+
+    if st.button("🗑️ Clear Current Chat", use_container_width=True):
+        active_chat["messages"] = []
+        active_chat["title"] = "New Chat"
+        save_chats_to_disk(st.session_state.chats)
+        st.rerun()
+
+    st.divider()
     st.header("⚙️ Settings")
     model_name = st.selectbox(
         "Model",
@@ -304,9 +340,6 @@ with st.sidebar:
         options=["ur-PK", "hi-IN", "en-US", "en-GB"],
         index=0,
     )
-    if st.button("🗑️ Clear Chat"):
-        st.session_state.messages = []
-        st.rerun()
 
     st.divider()
     st.header("📄 PDF Editor")
@@ -351,16 +384,52 @@ with st.sidebar:
     uploaded_img = st.file_uploader("Attach Image (optional)", type=["png", "jpg", "jpeg", "webp"])
 
 st.title("Muzaffar AI")
-st.caption("Ask anything (type or speak), upload PDF/images, download edited PDF, and listen to responses.")
+st.caption(f"Chat: {active_chat['title']} — Ask anything, upload PDF/images, and listen.")
 
-for idx, msg in enumerate(st.session_state.messages):
+for idx, msg in enumerate(active_chat["messages"]):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if msg["role"] == "assistant":
-            speak_button(msg["content"], f"hist_{idx}", voice_label=st.session_state.voice_choice)
+            speak_button(msg["content"], f"{st.session_state.active_chat_id}_{idx}", voice_label=st.session_state.voice_choice)
 
 voice_input_bar(lang_code=mic_lang)
 
 user_prompt = st.chat_input("Ask Muzaffar AI...")
 if user_prompt:
-    run_assistant_turn(client, model_name, user_prompt, uploaded_img)
+    active_chat["messages"].append({"role": "user", "content": user_prompt})
+    if active_chat["title"] == "New Chat":
+        active_chat["title"] = user_prompt.strip()[:30] or "New Chat"
+
+    with st.chat_message("user"):
+        st.markdown(user_prompt)
+
+    contents = []
+    for m in active_chat["messages"][-8:]:
+        contents.append(f"{m['role'].upper()}: {m['content']}")
+
+    if uploaded_img is not None:
+        img_bytes = uploaded_img.getvalue()
+        contents.append(
+            types.Part.from_bytes(data=img_bytes, mime_type=uploaded_img.type or "image/jpeg")
+        )
+
+    with st.chat_message("assistant"):
+        with st.spinner("سوچ رہا ہوں..."):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+                )
+                reply = (resp.text or "").strip() or "کوئی جواب نہیں آیا۔"
+            except Exception as e:
+                reply = f"API Error: {e}"
+
+        st.markdown(reply)
+        active_chat["messages"].append({"role": "assistant", "content": reply})
+        save_chats_to_disk(st.session_state.chats)
+        speak_button(
+            reply,
+            f"{st.session_state.active_chat_id}_live_{len(active_chat['messages'])}",
+            voice_label=st.session_state.voice_choice,
+        )
