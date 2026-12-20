@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import uuid
 import streamlit as st
 import streamlit.components.v1 as components
@@ -9,6 +10,12 @@ from google.genai import types
 from pypdf import PdfReader
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
+
+try:
+    from gtts import gTTS
+    HAS_GTTS = True
+except Exception:
+    HAS_GTTS = False
 
 st.set_page_config(page_title="Muzaffar AI", page_icon="✨", layout="wide")
 
@@ -20,13 +27,13 @@ SYSTEM_PROMPT = (
 HISTORY_FILE = "muzaffar_chats_history.json"
 
 VOICE_PRESETS = {
-    "Auto Default (Most Reliable)": {"hints": [], "gender": "auto", "rate": 1.0, "pitch": 1.0},
-    "Female - Aria (Natural)": {"hints": ["aria", "jenny", "michelle", "female"], "gender": "female", "rate": 1.0, "pitch": 1.05},
-    "Female - Zira (Clear)": {"hints": ["zira", "samantha", "hazel", "female"], "gender": "female", "rate": 1.0, "pitch": 1.08},
-    "Female - Google EN/HI": {"hints": ["google uk english female", "google हिन्दी", "heera", "swara", "female"], "gender": "female", "rate": 0.98, "pitch": 1.05},
-    "Male - Guy (Natural)": {"hints": ["guy", "ryan", "christopher", "male"], "gender": "male", "rate": 1.0, "pitch": 0.96},
-    "Male - David (Classic)": {"hints": ["david", "mark", "daniel", "male"], "gender": "male", "rate": 1.0, "pitch": 0.92},
-    "Male - Google EN": {"hints": ["google uk english male", "rishi", "male"], "gender": "male", "rate": 0.98, "pitch": 0.95},
+    "Auto Default (Most Reliable)": {"hints": [], "gender": "auto", "rate": 1.0, "pitch": 1.0, "gtts_lang": "en"},
+    "Female - Aria (Natural)": {"hints": ["aria", "jenny", "michelle", "female"], "gender": "female", "rate": 1.0, "pitch": 1.05, "gtts_lang": "en"},
+    "Female - Zira (Clear)": {"hints": ["zira", "samantha", "hazel", "female"], "gender": "female", "rate": 1.0, "pitch": 1.08, "gtts_lang": "en"},
+    "Female - Hindi/Urdu (gTTS)": {"hints": ["hi", "ur", "heera", "swara", "female"], "gender": "female", "rate": 0.98, "pitch": 1.05, "gtts_lang": "hi"},
+    "Male - Guy (Natural)": {"hints": ["guy", "ryan", "christopher", "male"], "gender": "male", "rate": 1.0, "pitch": 0.96, "gtts_lang": "en"},
+    "Male - David (Classic)": {"hints": ["david", "mark", "daniel", "male"], "gender": "male", "rate": 1.0, "pitch": 0.92, "gtts_lang": "en"},
+    "Male - Google EN": {"hints": ["google uk english male", "rishi", "male"], "gender": "male", "rate": 0.98, "pitch": 0.95, "gtts_lang": "en"},
 }
 
 
@@ -39,6 +46,13 @@ def get_api_key() -> str:
     if "GEMINI_API_KEY" in st.secrets and st.secrets["GEMINI_API_KEY"]:
         return st.secrets["GEMINI_API_KEY"]
     return ""
+
+
+def clean_for_speech(text: str) -> str:
+    cleaned = re.sub(r"```.*?```", " ", text, flags=re.S)
+    cleaned = re.sub(r"[#*_`~>\-]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:1500]
 
 
 def create_empty_chat() -> tuple[str, dict]:
@@ -112,9 +126,24 @@ def build_pdf_bytes(title: str, content: str) -> bytes:
     return buf.read()
 
 
+@st.cache_data(show_spinner=False)
+def generate_mp3_bytes(text: str, lang: str) -> bytes | None:
+    if not HAS_GTTS or not text.strip():
+        return None
+    try:
+        buf = io.BytesIO()
+        tts = gTTS(text=text[:1200], lang=lang)
+        tts.write_to_fp(buf)
+        buf.seek(0)
+        return buf.read()
+    except Exception:
+        return None
+
+
 def speak_button(text: str, key_suffix: str, voice_label: str):
     preset = VOICE_PRESETS.get(voice_label, VOICE_PRESETS["Auto Default (Most Reliable)"])
-    safe_text = json.dumps(text[:4000])
+    spoken_text = clean_for_speech(text)
+    safe_text = json.dumps(spoken_text)
     hints_json = json.dumps(preset["hints"])
     gender_json = json.dumps(preset["gender"])
     rate = float(preset["rate"])
@@ -140,8 +169,8 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
         const hints = {hints_json};
         const gender = {gender_json};
 
-        if (!synth) {{
-          statusEl.textContent = "TTS not supported";
+        if (!synth || !text) {{
+          statusEl.textContent = "Use MP3 fallback below";
           return;
         }}
 
@@ -149,57 +178,40 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
           if (gender === "auto") return null;
           const voices = synth.getVoices ? synth.getVoices() : [];
           if (!voices.length) return null;
-
           for (const h of hints) {{
-            const match = voices.find(v => (v.name || "").toLowerCase().includes(h));
-            if (match) return match;
-          }}
-
-          const fallbackHints = gender === "male"
-            ? ["male", "david", "guy", "mark", "daniel"]
-            : ["female", "aria", "zira", "jenny", "samantha", "heera", "swara"];
-
-          for (const h of fallbackHints) {{
-            const match = voices.find(v => (v.name || "").toLowerCase().includes(h));
+            const match = voices.find(v => (v.name || "").toLowerCase().includes(h) || (v.lang || "").toLowerCase().includes(h));
             if (match) return match;
           }}
           return null;
         }}
 
-        function startSpeak() {{
-          try {{
-            if (synth.speaking || synth.pending) {{
-              synth.cancel();
-            }}
-            const u = new SpeechSynthesisUtterance(text);
-            const chosen = pickVoice();
-            if (chosen) u.voice = chosen;
-            u.rate = {rate};
-            u.pitch = {pitch};
-            u.onstart = () => {{
-              statusEl.textContent = chosen ? "Playing (" + chosen.name + ")" : "Playing (Default)";
-            }};
-            u.onerror = (e) => {{
-              statusEl.textContent = "Audio error: " + (e.error || "check system TTS/volume");
-            }};
-            u.onend = () => {{
-              statusEl.textContent = "";
-            }};
-            synth.speak(u);
-          }} catch (err) {{
-            statusEl.textContent = "Error starting TTS";
+        function speakChunks(chunks, idx, chosen) {{
+          if (idx >= chunks.length) {{
+            statusEl.textContent = "";
+            return;
           }}
+          const u = new SpeechSynthesisUtterance(chunks[idx]);
+          if (chosen) u.voice = chosen;
+          u.rate = {rate};
+          u.pitch = {pitch};
+          u.onstart = () => {{
+            statusEl.textContent = chosen ? "Playing (" + chosen.name + ")" : "Playing (Browser)";
+          }};
+          u.onerror = () => {{
+            statusEl.textContent = "Browser TTS blocked — use MP3 below";
+          }};
+          u.onend = () => speakChunks(chunks, idx + 1, chosen);
+          synth.speak(u);
         }}
 
         playBtn.onclick = () => {{
-          if (synth.getVoices && synth.getVoices().length === 0) {{
-            synth.onvoiceschanged = () => {{
-              synth.onvoiceschanged = null;
-              startSpeak();
-            }};
-            setTimeout(startSpeak, 200);
-          }} else {{
-            setTimeout(startSpeak, 60);
+          try {{
+            synth.cancel();
+            const chunks = text.match(/.{{1,220}}(\\s|$)/g) || [text];
+            const chosen = pickVoice();
+            setTimeout(() => speakChunks(chunks, 0, chosen), 80);
+          }} catch (e) {{
+            statusEl.textContent = "Use MP3 fallback below";
           }}
         }};
 
@@ -210,7 +222,19 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
       }})();
     </script>
     """
-    components.html(html, height=46)
+    components.html(html, height=44)
+
+    audio_key = f"mp3_on_{key_suffix}"
+    if st.session_state.get(audio_key):
+        mp3 = generate_mp3_bytes(spoken_text, preset["gtts_lang"])
+        if mp3:
+            st.audio(mp3, format="audio/mp3")
+        else:
+            st.caption("MP3 fallback ke liye `gTTS` install karein ya browser TTS check karein.")
+    else:
+        if st.button("🎵 MP3 Audio", key=f"btn_{audio_key}"):
+            st.session_state[audio_key] = True
+            st.rerun()
 
 
 def voice_input_bar(lang_code: str = "ur-PK"):
@@ -290,7 +314,7 @@ def voice_input_bar(lang_code: str = "ur-PK"):
 
 api_key = get_api_key()
 if not api_key:
-    st.error("Streamlit Secrets میں `GEMINI_API_KEY` سیٹ نہیں ہے۔")
+    st.error("Streamlit Secrets mein `GEMINI_API_KEY` set nahi hai.")
     st.stop()
 
 client = get_client(api_key)
@@ -374,9 +398,9 @@ with st.sidebar:
     )
     if st.button("Generate Edited PDF"):
         if not uploaded_pdf:
-            st.warning("پہلے ایک PDF اپلوڈ کریں۔")
+            st.warning("Pehle ek PDF upload karein.")
         else:
-            with st.spinner("PDF پروسس ہو رہی ہے..."):
+            with st.spinner("PDF process ho rahi hai..."):
                 pdf_text = extract_pdf_text(uploaded_pdf)
                 prompt = (
                     f"Instructions: {pdf_instructions or 'Clean up and summarize this PDF.'}\n\n"
@@ -392,9 +416,9 @@ with st.sidebar:
                     st.session_state.edited_pdf_bytes = build_pdf_bytes(
                         f"Edited - {uploaded_pdf.name}", edited_text
                     )
-                    st.success("Edited PDF تیار ہے!")
+                    st.success("Edited PDF taiyar hai!")
                 except Exception as e:
-                    st.error(f"PDF جنریٹ کرنے میں ایرر: {e}")
+                    st.error(f"PDF generate karne mein error: {e}")
 
     if st.session_state.edited_pdf_bytes:
         st.download_button(
@@ -438,14 +462,14 @@ if user_prompt:
         )
 
     with st.chat_message("assistant"):
-        with st.spinner("سوچ رہا ہوں..."):
+        with st.spinner("Soch raha hoon..."):
             try:
                 resp = client.models.generate_content(
                     model=model_name,
                     contents=contents,
                     config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
                 )
-                reply = (resp.text or "").strip() or "کوئی جواب نہیں آیا۔"
+                reply = (resp.text or "").strip() or "Koi jawab nahi aaya."
             except Exception as e:
                 reply = f"API Error: {e}"
 
