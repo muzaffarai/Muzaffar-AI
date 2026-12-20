@@ -27,14 +27,68 @@ SYSTEM_PROMPT = (
 HISTORY_FILE = "muzaffar_chats_history.json"
 
 VOICE_PRESETS = {
-    "Auto Default (Most Reliable)": {"hints": [], "gender": "auto", "rate": 1.0, "pitch": 1.0, "gtts_lang": "en"},
-    "Female - Aria (Natural)": {"hints": ["aria", "jenny", "michelle", "female"], "gender": "female", "rate": 1.0, "pitch": 1.05, "gtts_lang": "en"},
-    "Female - Zira (Clear)": {"hints": ["zira", "samantha", "hazel", "female"], "gender": "female", "rate": 1.0, "pitch": 1.08, "gtts_lang": "en"},
-    "Female - Hindi/Urdu (gTTS)": {"hints": ["hi", "ur", "heera", "swara", "female"], "gender": "female", "rate": 0.98, "pitch": 1.05, "gtts_lang": "hi"},
-    "Male - Guy (Natural)": {"hints": ["guy", "ryan", "christopher", "male"], "gender": "male", "rate": 1.0, "pitch": 0.96, "gtts_lang": "en"},
-    "Male - David (Classic)": {"hints": ["david", "mark", "daniel", "male"], "gender": "male", "rate": 1.0, "pitch": 0.92, "gtts_lang": "en"},
-    "Male - Google EN": {"hints": ["google uk english male", "rishi", "male"], "gender": "male", "rate": 0.98, "pitch": 0.95, "gtts_lang": "en"},
+    "Auto Default (Smart)": {"hints": [], "lang": "en-US", "rate": 1.0, "pitch": 1.0, "gtts_lang": "en"},
+    "Female - Aria (Natural)": {"hints": ["aria", "jenny", "michelle", "female"], "lang": "en-US", "rate": 1.0, "pitch": 1.06, "gtts_lang": "en"},
+    "Female - Zira (Clear)": {"hints": ["zira", "samantha", "hazel", "female"], "lang": "en-US", "rate": 1.0, "pitch": 1.08, "gtts_lang": "en"},
+    "Urdu / Hindi Voice (gTTS)": {"hints": ["ur", "hi", "pakistan", "india"], "lang": "ur-PK", "rate": 0.96, "pitch": 1.02, "gtts_lang": "ur"},
+    "Male - Guy (Natural)": {"hints": ["guy", "ryan", "christopher", "male"], "lang": "en-US", "rate": 1.0, "pitch": 0.95, "gtts_lang": "en"},
+    "Male - David (Classic)": {"hints": ["david", "mark", "daniel", "male"], "lang": "en-US", "rate": 1.0, "pitch": 0.92, "gtts_lang": "en"},
 }
+
+st.markdown(
+    """
+    <style>
+      .stApp {
+        background: radial-gradient(circle at top right, #1b2236 0%, #0d1017 48%, #090b10 100%);
+        color: #eef2ff;
+      }
+      section[data-testid="stSidebar"] {
+        background: rgba(16, 20, 31, 0.92);
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .hero-card {
+        padding: 16px 20px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(14, 165, 233, 0.08));
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        margin-bottom: 14px;
+      }
+      .hero-title {
+        font-size: 1.75rem;
+        font-weight: 700;
+        margin: 0;
+        letter-spacing: -0.02em;
+      }
+      .hero-sub {
+        font-size: 0.9rem;
+        color: #cbd5e1;
+        margin-top: 4px;
+      }
+      div[data-testid="stChatMessage"] {
+        border-radius: 14px;
+        padding: 10px 14px;
+        margin-bottom: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .stButton > button, .stDownloadButton > button {
+        border-radius: 10px !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        background: rgba(255, 255, 255, 0.06) !important;
+        color: #f8fafc !important;
+        transition: all 0.15s ease;
+      }
+      .stButton > button:hover, .stDownloadButton > button:hover {
+        border-color: rgba(129, 140, 248, 0.7) !important;
+        background: rgba(99, 102, 241, 0.22) !important;
+      }
+      div[data-testid="stChatInput"] textarea {
+        border-radius: 14px !important;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_resource
@@ -46,6 +100,10 @@ def get_api_key() -> str:
     if "GEMINI_API_KEY" in st.secrets and st.secrets["GEMINI_API_KEY"]:
         return st.secrets["GEMINI_API_KEY"]
     return ""
+
+
+def has_urdu_or_arabic(text: str) -> bool:
+    return bool(re.search(r"[\u0600-\u06FF]", text))
 
 
 def clean_for_speech(text: str) -> str:
@@ -137,27 +195,38 @@ def generate_mp3_bytes(text: str, lang: str) -> bytes | None:
         buf.seek(0)
         return buf.read()
     except Exception:
-        return None
+        try:
+            buf = io.BytesIO()
+            tts = gTTS(text=text[:1200], lang="hi" if lang == "ur" else "en")
+            tts.write_to_fp(buf)
+            buf.seek(0)
+            return buf.read()
+        except Exception:
+            return None
 
 
 def speak_button(text: str, key_suffix: str, voice_label: str):
-    preset = VOICE_PRESETS.get(voice_label, VOICE_PRESETS["Auto Default (Most Reliable)"])
+    preset = VOICE_PRESETS.get(voice_label, VOICE_PRESETS["Auto Default (Smart)"])
     spoken_text = clean_for_speech(text)
+    is_urdu = has_urdu_or_arabic(spoken_text)
+    target_lang = "ur-PK" if is_urdu else preset["lang"]
+    gtts_lang = "ur" if is_urdu else preset["gtts_lang"]
+
     safe_text = json.dumps(spoken_text)
-    hints_json = json.dumps(preset["hints"])
-    gender_json = json.dumps(preset["gender"])
+    hints_json = json.dumps(["ur", "hi", "pak", "ara"] if is_urdu else preset["hints"])
+    lang_json = json.dumps(target_lang)
     rate = float(preset["rate"])
     pitch = float(preset["pitch"])
 
     html = f"""
     <div style="display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap;">
-      <button id="play_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;">
+      <button id="play_{key_suffix}" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(99,102,241,0.25);color:#fff;cursor:pointer;">
         🔊 Listen
       </button>
-      <button id="stop_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;">
+      <button id="stop_{key_suffix}" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#fff;cursor:pointer;">
         ⏹ Stop
       </button>
-      <span id="status_{key_suffix}" style="font-size:12px;opacity:0.85;"></span>
+      <span id="status_{key_suffix}" style="font-size:12px;color:#cbd5e1;"></span>
     </div>
     <script>
       (function() {{
@@ -167,17 +236,16 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
         const statusEl = document.getElementById("status_{key_suffix}");
         const text = {safe_text};
         const hints = {hints_json};
-        const gender = {gender_json};
+        const lang = {lang_json};
 
         if (!synth || !text) {{
-          statusEl.textContent = "Use MP3 fallback below";
+          statusEl.textContent = "Use MP3 button";
           return;
         }}
 
         function pickVoice() {{
-          if (gender === "auto") return null;
           const voices = synth.getVoices ? synth.getVoices() : [];
-          if (!voices.length) return null;
+          if (!voices.length || !hints.length) return null;
           for (const h of hints) {{
             const match = voices.find(v => (v.name || "").toLowerCase().includes(h) || (v.lang || "").toLowerCase().includes(h));
             if (match) return match;
@@ -191,14 +259,15 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
             return;
           }}
           const u = new SpeechSynthesisUtterance(chunks[idx]);
+          u.lang = lang;
           if (chosen) u.voice = chosen;
           u.rate = {rate};
           u.pitch = {pitch};
           u.onstart = () => {{
-            statusEl.textContent = chosen ? "Playing (" + chosen.name + ")" : "Playing (Browser)";
+            statusEl.textContent = chosen ? "Playing (" + chosen.name + ")" : "Playing (" + lang + ")";
           }};
           u.onerror = () => {{
-            statusEl.textContent = "Browser TTS blocked — use MP3 below";
+            statusEl.textContent = "Urdu voice missing — tap MP3";
           }};
           u.onend = () => speakChunks(chunks, idx + 1, chosen);
           synth.speak(u);
@@ -211,7 +280,7 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
             const chosen = pickVoice();
             setTimeout(() => speakChunks(chunks, 0, chosen), 80);
           }} catch (e) {{
-            statusEl.textContent = "Use MP3 fallback below";
+            statusEl.textContent = "Tap MP3";
           }}
         }};
 
@@ -222,29 +291,31 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
       }})();
     </script>
     """
-    components.html(html, height=44)
+    col_tts, col_mp3 = st.columns([4, 1])
+    with col_tts:
+        components.html(html, height=44)
+    with col_mp3:
+        audio_key = f"mp3_on_{key_suffix}"
+        if st.button("🎵 MP3", key=f"btn_{audio_key}", use_container_width=True):
+            st.session_state[audio_key] = not st.session_state.get(audio_key, False)
+            st.rerun()
 
-    audio_key = f"mp3_on_{key_suffix}"
-    if st.session_state.get(audio_key):
-        mp3 = generate_mp3_bytes(spoken_text, preset["gtts_lang"])
+    if st.session_state.get(f"mp3_on_{key_suffix}"):
+        mp3 = generate_mp3_bytes(spoken_text, gtts_lang)
         if mp3:
             st.audio(mp3, format="audio/mp3")
         else:
-            st.caption("MP3 fallback ke liye `gTTS` install karein ya browser TTS check karein.")
-    else:
-        if st.button("🎵 MP3 Audio", key=f"btn_{audio_key}"):
-            st.session_state[audio_key] = True
-            st.rerun()
+            st.caption("اس ڈیوائس پر MP3 آڈیو تیار نہیں ہو سکی۔")
 
 
 def voice_input_bar(lang_code: str = "ur-PK"):
     safe_lang = json.dumps(lang_code)
     html = f"""
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
-      <button id="mic_btn" style="padding:6px 12px;border-radius:8px;border:1px solid #666;cursor:pointer;font-weight:600;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+      <button id="mic_btn" style="padding:7px 14px;border-radius:10px;border:1px solid rgba(129,140,248,0.5);background:rgba(99,102,241,0.22);color:#fff;cursor:pointer;font-weight:600;">
         🎙️ Speak to Ask
       </button>
-      <span id="mic_status" style="font-size:12px;opacity:0.85;">Click mic and speak; text will go to chat box.</span>
+      <span id="mic_status" style="font-size:12px;color:#cbd5e1;">Click mic and speak; text sends automatically.</span>
     </div>
     <script>
       (function() {{
@@ -253,7 +324,7 @@ def voice_input_bar(lang_code: str = "ur-PK"):
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
         if (!SpeechRec) {{
-          statusEl.textContent = "Mic speech-to-text is not supported in this browser.";
+          statusEl.textContent = "Speech-to-text not supported in this browser.";
           btn.disabled = true;
           return;
         }}
@@ -268,7 +339,7 @@ def voice_input_bar(lang_code: str = "ur-PK"):
           const inputs = doc.querySelectorAll('textarea[data-testid="stChatInputTextArea"]');
           const inputEl = inputs.length ? inputs[inputs.length - 1] : null;
           if (!inputEl) {{
-            statusEl.textContent = "Heard: " + transcript + " (paste manually)";
+            statusEl.textContent = "Heard: " + transcript;
             return;
           }}
           const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
@@ -314,7 +385,7 @@ def voice_input_bar(lang_code: str = "ur-PK"):
 
 api_key = get_api_key()
 if not api_key:
-    st.error("Streamlit Secrets mein `GEMINI_API_KEY` set nahi hai.")
+    st.error("Streamlit Secrets میں `GEMINI_API_KEY` سیٹ نہیں ہے۔")
     st.stop()
 
 client = get_client(api_key)
@@ -326,12 +397,12 @@ if "active_chat_id" not in st.session_state or st.session_state.active_chat_id n
 if "edited_pdf_bytes" not in st.session_state:
     st.session_state.edited_pdf_bytes = None
 if "voice_choice" not in st.session_state:
-    st.session_state.voice_choice = "Auto Default (Most Reliable)"
+    st.session_state.voice_choice = "Auto Default (Smart)"
 
 active_chat = st.session_state.chats[st.session_state.active_chat_id]
 
 with st.sidebar:
-    st.header("💬 Chats")
+    st.markdown("### 💬 Chats")
     if st.button("➕ New Chat", use_container_width=True):
         new_id, new_chat = create_empty_chat()
         st.session_state.chats[new_id] = new_chat
@@ -372,35 +443,23 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.header("⚙️ Settings")
-    model_name = st.selectbox(
-        "Model",
-        options=["gemini-3.5-flash-lite", "gemini-3.5-flash"],
-        index=0,
-    )
-    st.session_state.voice_choice = st.selectbox(
-        "Voice",
-        options=list(VOICE_PRESETS.keys()),
-        index=0,
-    )
-    mic_lang = st.selectbox(
-        "Mic Language",
-        options=["ur-PK", "hi-IN", "en-US", "en-GB"],
-        index=0,
-    )
+    st.markdown("### ⚙️ Settings")
+    model_name = st.selectbox("Model", options=["gemini-3.5-flash-lite", "gemini-3.5-flash"], index=0)
+    st.session_state.voice_choice = st.selectbox("Voice", options=list(VOICE_PRESETS.keys()), index=0)
+    mic_lang = st.selectbox("Mic Language", options=["ur-PK", "hi-IN", "en-US", "en-GB"], index=0)
 
     st.divider()
-    st.header("📄 PDF Editor")
+    st.markdown("### 📄 PDF Editor")
     uploaded_pdf = st.file_uploader("Upload PDF (max ~20MB)", type=["pdf"])
     pdf_instructions = st.text_area(
         "Instructions",
         placeholder="Fix grammar, summarize key points, and keep headings clear.",
     )
-    if st.button("Generate Edited PDF"):
+    if st.button("Generate Edited PDF", use_container_width=True):
         if not uploaded_pdf:
-            st.warning("Pehle ek PDF upload karein.")
+            st.warning("پہلے ایک PDF اپلوڈ کریں۔")
         else:
-            with st.spinner("PDF process ho rahi hai..."):
+            with st.spinner("PDF پروسس ہو رہی ہے..."):
                 pdf_text = extract_pdf_text(uploaded_pdf)
                 prompt = (
                     f"Instructions: {pdf_instructions or 'Clean up and summarize this PDF.'}\n\n"
@@ -416,9 +475,9 @@ with st.sidebar:
                     st.session_state.edited_pdf_bytes = build_pdf_bytes(
                         f"Edited - {uploaded_pdf.name}", edited_text
                     )
-                    st.success("Edited PDF taiyar hai!")
+                    st.success("Edited PDF تیار ہے!")
                 except Exception as e:
-                    st.error(f"PDF generate karne mein error: {e}")
+                    st.error(f"PDF جنریٹ کرنے میں ایرر: {e}")
 
     if st.session_state.edited_pdf_bytes:
         st.download_button(
@@ -426,13 +485,21 @@ with st.sidebar:
             data=st.session_state.edited_pdf_bytes,
             file_name="edited_muzaffar_ai.pdf",
             mime="application/pdf",
+            use_container_width=True,
         )
 
     st.divider()
     uploaded_img = st.file_uploader("Attach Image (optional)", type=["png", "jpg", "jpeg", "webp"])
 
-st.title("Muzaffar AI")
-st.caption(f"Chat: {active_chat['title']} — Ask anything, upload PDF/images, and listen.")
+st.markdown(
+    f"""
+    <div class="hero-card">
+      <div class="hero-title">✨ Muzaffar AI</div>
+      <div class="hero-sub">Active Chat: <strong>{active_chat['title']}</strong> · Voice, PDF Editor, Vision & Multi-Chat</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 for idx, msg in enumerate(active_chat["messages"]):
     with st.chat_message(msg["role"]):
@@ -462,14 +529,14 @@ if user_prompt:
         )
 
     with st.chat_message("assistant"):
-        with st.spinner("Soch raha hoon..."):
+        with st.spinner("سوچ رہا ہوں..."):
             try:
                 resp = client.models.generate_content(
                     model=model_name,
                     contents=contents,
                     config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
                 )
-                reply = (resp.text or "").strip() or "Koi jawab nahi aaya."
+                reply = (resp.text or "").strip() or "کوئی جواب نہیں آیا۔"
             except Exception as e:
                 reply = f"API Error: {e}"
 
