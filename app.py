@@ -197,14 +197,53 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
     pitch = float(preset["pitch"])
 
     html = f"""
-    <div style="display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap;">
-      <button id="play_{key_suffix}" style="padding:5px 12px;border-radius:10px;border:1px solid #818cf8;cursor:pointer;font-weight:500;">
-        🔊 Listen
-      </button>
-      <button id="stop_{key_suffix}" style="padding:5px 12px;border-radius:10px;border:1px solid #94a3b8;cursor:pointer;">
-        ⏹ Stop
-      </button>
-      <span id="status_{key_suffix}" style="font-size:12px;opacity:0.85;"></span>
+    <style>
+      .tts-wrap {{
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 4px;
+        flex-wrap: wrap;
+        font-family: system-ui, -apple-system, sans-serif;
+      }}
+      .tts-btn {{
+        padding: 5px 12px;
+        border-radius: 10px;
+        border: 1px solid #818cf8;
+        background: rgba(129, 140, 248, 0.22);
+        color: #f8fafc;
+        cursor: pointer;
+        font-weight: 500;
+      }}
+      .tts-stop {{
+        padding: 5px 12px;
+        border-radius: 10px;
+        border: 1px solid #94a3b8;
+        background: transparent;
+        color: #f8fafc;
+        cursor: pointer;
+      }}
+      .tts-status {{
+        font-size: 12px;
+        color: #e2e8f0;
+      }}
+      @media (prefers-color-scheme: light) {{
+        .tts-btn {{
+          background: #eef2ff;
+          color: #0f172a;
+        }}
+        .tts-stop {{
+          color: #0f172a;
+        }}
+        .tts-status {{
+          color: #334155;
+        }}
+      }}
+    </style>
+    <div class="tts-wrap">
+      <button id="play_{key_suffix}" class="tts-btn">🔊 Listen</button>
+      <button id="stop_{key_suffix}" class="tts-stop">⏹ Stop</button>
+      <span id="status_{key_suffix}" class="tts-status"></span>
     </div>
     <script>
       (function() {{
@@ -289,11 +328,43 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
 def voice_input_bar(lang_code: str = "ur-PK"):
     safe_lang = json.dumps(lang_code)
     html = f"""
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
-      <button id="mic_btn" style="padding:7px 14px;border-radius:12px;border:1px solid #818cf8;cursor:pointer;font-weight:600;">
+    <style>
+      .mic-wrap {{
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+        font-family: system-ui, -apple-system, sans-serif;
+      }}
+      .mic-btn {{
+        padding: 7px 14px;
+        border-radius: 12px;
+        border: 1px solid #818cf8;
+        background: rgba(129, 140, 248, 0.22);
+        color: #f8fafc;
+        cursor: pointer;
+        font-weight: 600;
+      }}
+      .mic-status {{
+        font-size: 12.5px;
+        color: #e2e8f0;
+      }}
+      @media (prefers-color-scheme: light) {{
+        .mic-btn {{
+          background: #eef2ff;
+          color: #0f172a;
+        }}
+        .mic-status {{
+          color: #334155;
+        }}
+      }}
+    </style>
+    <div class="mic-wrap">
+      <button id="mic_btn" class="mic-btn">
         🎙️ Speak to Ask
       </button>
-      <span id="mic_status" style="font-size:12px;opacity:0.85;">Click mic and speak; text sends automatically.</span>
+      <span id="mic_status" class="mic-status">Click mic and speak; text sends automatically.</span>
     </div>
     <script>
       (function() {{
@@ -358,7 +429,7 @@ def voice_input_bar(lang_code: str = "ur-PK"):
       }})();
     </script>
     """
-    components.html(html, height=44)
+    components.html(html, height=48)
 
 
 api_key = get_api_key()
