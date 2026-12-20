@@ -205,39 +205,30 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
         margin-top: 4px;
         flex-wrap: wrap;
         font-family: system-ui, -apple-system, sans-serif;
+        background: transparent;
       }}
       .tts-btn {{
         padding: 5px 12px;
         border-radius: 10px;
-        border: 1px solid #818cf8;
-        background: rgba(129, 140, 248, 0.22);
-        color: #f8fafc;
+        border: 1px solid #4f46e5;
+        background: #4f46e5;
+        color: #ffffff;
         cursor: pointer;
-        font-weight: 500;
+        font-weight: 600;
       }}
       .tts-stop {{
         padding: 5px 12px;
         border-radius: 10px;
-        border: 1px solid #94a3b8;
-        background: transparent;
-        color: #f8fafc;
+        border: 1px solid #64748b;
+        background: #e2e8f0;
+        color: #0f172a;
         cursor: pointer;
+        font-weight: 500;
       }}
       .tts-status {{
         font-size: 12px;
-        color: #e2e8f0;
-      }}
-      @media (prefers-color-scheme: light) {{
-        .tts-btn {{
-          background: #eef2ff;
-          color: #0f172a;
-        }}
-        .tts-stop {{
-          color: #0f172a;
-        }}
-        .tts-status {{
-          color: #334155;
-        }}
+        color: #64748b;
+        font-weight: 500;
       }}
     </style>
     <div class="tts-wrap">
@@ -336,28 +327,24 @@ def voice_input_bar(lang_code: str = "ur-PK"):
         flex-wrap: wrap;
         margin-bottom: 8px;
         font-family: system-ui, -apple-system, sans-serif;
+        background: transparent;
       }}
       .mic-btn {{
         padding: 7px 14px;
         border-radius: 12px;
-        border: 1px solid #818cf8;
-        background: rgba(129, 140, 248, 0.22);
-        color: #f8fafc;
+        border: 1px solid #4f46e5;
+        background: #4f46e5;
+        color: #ffffff;
         cursor: pointer;
         font-weight: 600;
       }}
+      .mic-btn:hover {{
+        background: #4338ca;
+      }}
       .mic-status {{
         font-size: 12.5px;
-        color: #e2e8f0;
-      }}
-      @media (prefers-color-scheme: light) {{
-        .mic-btn {{
-          background: #eef2ff;
-          color: #0f172a;
-        }}
-        .mic-status {{
-          color: #334155;
-        }}
+        color: #64748b;
+        font-weight: 500;
       }}
     </style>
     <div class="mic-wrap">
