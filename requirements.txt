@@ -3,4 +3,4 @@ google-genai
 pypdf
 reportlab
 gTTS
-
+supabase
