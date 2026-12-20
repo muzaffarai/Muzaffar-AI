@@ -73,10 +73,17 @@ def build_pdf_bytes(title: str, content: str) -> bytes:
     return buf.read()
 
 
-def speak_button(text: str, key_suffix: str):
+def speak_button(
+    text: str,
+    key_suffix: str,
+    voice_pref: str = "female",
+    rate: float = 1.0,
+    pitch: float = 1.05,
+):
     safe_text = json.dumps(text[:4000])
+    pref = json.dumps(voice_pref)
     html = f"""
-    <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+    <div style="display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap;">
       <button id="play_{key_suffix}" style="padding:4px 10px;border-radius:6px;border:1px solid #555;cursor:pointer;">
         🔊 Listen
       </button>
@@ -92,10 +99,29 @@ def speak_button(text: str, key_suffix: str):
         const stopBtn = document.getElementById("stop_{key_suffix}");
         const statusEl = document.getElementById("status_{key_suffix}");
         const text = {safe_text};
+        const pref = {pref};
 
         if (!synth) {{
           statusEl.textContent = "TTS not supported";
           return;
+        }}
+
+        function pickVoice() {{
+          const voices = synth.getVoices ? synth.getVoices() : [];
+          if (!voices.length) return null;
+          const femaleHints = [
+            "aria", "zira", "jenny", "samantha",
+            "google uk english female", "google us english",
+            "heera", "swara", "female"
+          ];
+          const maleHints = ["guy", "david", "mark", "daniel", "male"];
+          const hints = pref === "male" ? maleHints : femaleHints;
+
+          for (const h of hints) {{
+            const match = voices.find(v => (v.name || "").toLowerCase().includes(h));
+            if (match) return match;
+          }}
+          return voices[0];
         }}
 
         playBtn.onclick = () => {{
@@ -103,11 +129,13 @@ def speak_button(text: str, key_suffix: str):
             synth.cancel();
             setTimeout(() => {{
               const u = new SpeechSynthesisUtterance(text);
-              const voices = synth.getVoices ? synth.getVoices() : [];
-              if (voices.length) u.voice = voices[0];
+              const chosen = pickVoice();
+              if (chosen) u.voice = chosen;
+              u.rate = {rate};
+              u.pitch = {pitch};
               u.onerror = () => {{ statusEl.textContent = "Blocked/Error"; }};
               u.onend = () => {{ statusEl.textContent = ""; }};
-              statusEl.textContent = "Playing...";
+              statusEl.textContent = chosen ? "Playing (" + chosen.name + ")" : "Playing...";
               synth.speak(u);
             }}, 80);
           }} catch (err) {{
@@ -127,7 +155,7 @@ def speak_button(text: str, key_suffix: str):
 
 api_key = get_api_key()
 if not api_key:
-    st.error("Streamlit Secrets mein `GEMINI_API_KEY` set nahi hai.")
+    st.error("Streamlit Secrets میں `GEMINI_API_KEY` سیٹ نہیں ہے۔")
     st.stop()
 
 client = get_client(api_key)
@@ -144,6 +172,11 @@ with st.sidebar:
         options=["gemini-3.5-flash-lite", "gemini-3.5-flash"],
         index=0,
     )
+    voice_pref = st.selectbox(
+        "Voice",
+        options=["female", "male"],
+        index=0,
+    )
     if st.button("🗑️ Clear Chat"):
         st.session_state.messages = []
         st.rerun()
@@ -157,9 +190,9 @@ with st.sidebar:
     )
     if st.button("Generate Edited PDF"):
         if not uploaded_pdf:
-            st.warning("Pehle ek PDF upload karein.")
+            st.warning("پہلے ایک PDF اپلوڈ کریں۔")
         else:
-            with st.spinner("PDF process ho rahi hai..."):
+            with st.spinner("PDF پروسس ہو رہی ہے..."):
                 pdf_text = extract_pdf_text(uploaded_pdf)
                 prompt = (
                     f"Instructions: {pdf_instructions or 'Clean up and summarize this PDF.'}\n\n"
@@ -175,9 +208,9 @@ with st.sidebar:
                     st.session_state.edited_pdf_bytes = build_pdf_bytes(
                         f"Edited - {uploaded_pdf.name}", edited_text
                     )
-                    st.success("Edited PDF taiyar hai!")
+                    st.success("Edited PDF تیار ہے!")
                 except Exception as e:
-                    st.error(f"PDF generate karne mein error: {e}")
+                    st.error(f"PDF جنریٹ کرنے میں ایرر: {e}")
 
     if st.session_state.edited_pdf_bytes:
         st.download_button(
@@ -197,7 +230,7 @@ for idx, msg in enumerate(st.session_state.messages):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if msg["role"] == "assistant":
-            speak_button(msg["content"], f"hist_{idx}")
+            speak_button(msg["content"], f"hist_{idx}", voice_pref=voice_pref)
 
 user_prompt = st.chat_input("Ask Muzaffar AI...")
 if user_prompt:
@@ -216,17 +249,17 @@ if user_prompt:
         )
 
     with st.chat_message("assistant"):
-        with st.spinner("Soch raha hoon..."):
+        with st.spinner("سوچ رہا ہوں..."):
             try:
                 resp = client.models.generate_content(
                     model=model_name,
                     contents=contents,
                     config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
                 )
-                reply = (resp.text or "").strip() or "Koi jawab nahi aaya."
+                reply = (resp.text or "").strip() or "کوئی جواب نہیں آیا۔"
             except Exception as e:
                 reply = f"API Error: {e}"
 
         st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})
-        speak_button(reply, f"live_{len(st.session_state.messages)}")
+        speak_button(reply, f"live_{len(st.session_state.messages)}", voice_pref=voice_pref)
