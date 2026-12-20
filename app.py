@@ -35,60 +35,148 @@ VOICE_PRESETS = {
     "Male - David (Classic)": {"hints": ["david", "mark", "daniel", "male"], "lang": "en-US", "rate": 1.0, "pitch": 0.92, "gtts_lang": "en"},
 }
 
-st.markdown(
-    """
-    <style>
-      .stApp {
-        background: radial-gradient(circle at top right, #1b2236 0%, #0d1017 48%, #090b10 100%);
-        color: #eef2ff;
-      }
-      section[data-testid="stSidebar"] {
-        background: rgba(16, 20, 31, 0.92);
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
-      }
-      .hero-card {
-        padding: 16px 20px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(14, 165, 233, 0.08));
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        margin-bottom: 14px;
-      }
-      .hero-title {
-        font-size: 1.75rem;
-        font-weight: 700;
-        margin: 0;
-        letter-spacing: -0.02em;
-      }
-      .hero-sub {
-        font-size: 0.9rem;
-        color: #cbd5e1;
-        margin-top: 4px;
-      }
-      div[data-testid="stChatMessage"] {
-        border-radius: 14px;
-        padding: 10px 14px;
-        margin-bottom: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.07);
-        background: rgba(255, 255, 255, 0.03);
-      }
-      .stButton > button, .stDownloadButton > button {
-        border-radius: 10px !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
-        background: rgba(255, 255, 255, 0.06) !important;
-        color: #f8fafc !important;
-        transition: all 0.15s ease;
-      }
-      .stButton > button:hover, .stDownloadButton > button:hover {
-        border-color: rgba(129, 140, 248, 0.7) !important;
-        background: rgba(99, 102, 241, 0.22) !important;
-      }
-      div[data-testid="stChatInput"] textarea {
-        border-radius: 14px !important;
-      }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+
+def apply_theme_css(theme_mode: str):
+    if theme_mode == "Light":
+        css = """
+        <style>
+          .stApp, [data-testid="stAppViewContainer"] {
+            background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%) !important;
+            color: #0f172a !important;
+          }
+          section[data-testid="stSidebar"] {
+            background: #ffffff !important;
+            border-right: 1px solid #e2e8f0 !important;
+          }
+          section[data-testid="stSidebar"] * {
+            color: #0f172a !important;
+          }
+          .hero-card {
+            padding: 18px 22px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, #ffffff 0%, #eef2ff 60%, #e0f2fe 100%);
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+            margin-bottom: 16px;
+          }
+          .hero-title {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin: 0;
+            background: linear-gradient(90deg, #2563eb, #7c3aed);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+          }
+          .hero-sub {
+            font-size: 0.92rem;
+            color: #334155;
+            margin-top: 4px;
+          }
+          div[data-testid="stChatMessage"] {
+            border-radius: 16px;
+            padding: 12px 16px;
+            margin-bottom: 10px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+          }
+          div[data-testid="stChatMessage"] * {
+            color: #0f172a !important;
+          }
+          .stButton > button, .stDownloadButton > button {
+            border-radius: 12px !important;
+            border: 1px solid #cbd5e1 !important;
+            background: #ffffff !important;
+            color: #0f172a !important;
+            font-weight: 500 !important;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+          }
+          .stButton > button:hover, .stDownloadButton > button:hover {
+            border-color: #4f46e5 !important;
+            background: #eef2ff !important;
+          }
+          [data-baseweb="select"] > div, input, textarea {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
+          }
+          div[data-testid="stChatInput"] {
+            background: transparent !important;
+          }
+          div[data-testid="stChatInput"] textarea {
+            background: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 16px !important;
+          }
+        </style>
+        """
+    else:
+        css = """
+        <style>
+          .stApp, [data-testid="stAppViewContainer"] {
+            background: radial-gradient(circle at 20% 0%, #1d243b 0%, #111318 48%, #0b0d12 100%) !important;
+            color: #e8eaed !important;
+          }
+          section[data-testid="stSidebar"] {
+            background: #14171f !important;
+            border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+          }
+          section[data-testid="stSidebar"] * {
+            color: #e8eaed !important;
+          }
+          .hero-card {
+            padding: 18px 22px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, rgba(138, 180, 248, 0.14), rgba(168, 85, 247, 0.12));
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+            margin-bottom: 16px;
+          }
+          .hero-title {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin: 0;
+            background: linear-gradient(90deg, #8ab4f8, #c084fc, #67e8f9);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+          }
+          .hero-sub {
+            font-size: 0.92rem;
+            color: #cbd5e1;
+            margin-top: 4px;
+          }
+          div[data-testid="stChatMessage"] {
+            border-radius: 16px;
+            padding: 12px 16px;
+            margin-bottom: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(30, 35, 48, 0.72);
+          }
+          .stButton > button, .stDownloadButton > button {
+            border-radius: 12px !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            background: rgba(255, 255, 255, 0.06) !important;
+            color: #f1f5f9 !important;
+          }
+          .stButton > button:hover, .stDownloadButton > button:hover {
+            border-color: #8ab4f8 !important;
+            background: rgba(138, 180, 248, 0.18) !important;
+          }
+          [data-baseweb="select"] > div, input, textarea {
+            background-color: #1c2130 !important;
+            color: #f1f5f9 !important;
+            border-color: rgba(255, 255, 255, 0.14) !important;
+          }
+          div[data-testid="stChatInput"] textarea {
+            background: #1a1f2e !important;
+            color: #f8fafc !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            border-radius: 16px !important;
+          }
+        </style>
+        """
+    st.markdown(css, unsafe_allow_html=True)
 
 
 @st.cache_resource
@@ -205,7 +293,7 @@ def generate_mp3_bytes(text: str, lang: str) -> bytes | None:
             return None
 
 
-def speak_button(text: str, key_suffix: str, voice_label: str):
+def speak_button(text: str, key_suffix: str, voice_label: str, theme_mode: str):
     preset = VOICE_PRESETS.get(voice_label, VOICE_PRESETS["Auto Default (Smart)"])
     spoken_text = clean_for_speech(text)
     is_urdu = has_urdu_or_arabic(spoken_text)
@@ -218,15 +306,19 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
     rate = float(preset["rate"])
     pitch = float(preset["pitch"])
 
+    btn_bg = "#eef2ff" if theme_mode == "Light" else "rgba(138, 180, 248, 0.22)"
+    btn_fg = "#0f172a" if theme_mode == "Light" else "#f8fafc"
+    status_fg = "#334155" if theme_mode == "Light" else "#cbd5e1"
+
     html = f"""
     <div style="display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap;">
-      <button id="play_{key_suffix}" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(99,102,241,0.25);color:#fff;cursor:pointer;">
+      <button id="play_{key_suffix}" style="padding:5px 12px;border-radius:10px;border:1px solid #818cf8;background:{btn_bg};color:{btn_fg};cursor:pointer;font-weight:500;">
         🔊 Listen
       </button>
-      <button id="stop_{key_suffix}" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.08);color:#fff;cursor:pointer;">
+      <button id="stop_{key_suffix}" style="padding:5px 12px;border-radius:10px;border:1px solid #94a3b8;background:transparent;color:{btn_fg};cursor:pointer;">
         ⏹ Stop
       </button>
-      <span id="status_{key_suffix}" style="font-size:12px;color:#cbd5e1;"></span>
+      <span id="status_{key_suffix}" style="font-size:12px;color:{status_fg};"></span>
     </div>
     <script>
       (function() {{
@@ -308,14 +400,18 @@ def speak_button(text: str, key_suffix: str, voice_label: str):
             st.caption("اس ڈیوائس پر MP3 آڈیو تیار نہیں ہو سکی۔")
 
 
-def voice_input_bar(lang_code: str = "ur-PK"):
+def voice_input_bar(lang_code: str = "ur-PK", theme_mode: str = "Dark"):
     safe_lang = json.dumps(lang_code)
+    btn_bg = "#eef2ff" if theme_mode == "Light" else "rgba(138, 180, 248, 0.20)"
+    btn_fg = "#0f172a" if theme_mode == "Light" else "#f8fafc"
+    status_fg = "#334155" if theme_mode == "Light" else "#cbd5e1"
+
     html = f"""
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
-      <button id="mic_btn" style="padding:7px 14px;border-radius:10px;border:1px solid rgba(129,140,248,0.5);background:rgba(99,102,241,0.22);color:#fff;cursor:pointer;font-weight:600;">
+      <button id="mic_btn" style="padding:7px 14px;border-radius:12px;border:1px solid #818cf8;background:{btn_bg};color:{btn_fg};cursor:pointer;font-weight:600;">
         🎙️ Speak to Ask
       </button>
-      <span id="mic_status" style="font-size:12px;color:#cbd5e1;">Click mic and speak; text sends automatically.</span>
+      <span id="mic_status" style="font-size:12px;color:{status_fg};">Click mic and speak; text sends automatically.</span>
     </div>
     <script>
       (function() {{
@@ -398,10 +494,22 @@ if "edited_pdf_bytes" not in st.session_state:
     st.session_state.edited_pdf_bytes = None
 if "voice_choice" not in st.session_state:
     st.session_state.voice_choice = "Auto Default (Smart)"
+if "theme_mode" not in st.session_state:
+    st.session_state.theme_mode = "Dark"
 
 active_chat = st.session_state.chats[st.session_state.active_chat_id]
 
 with st.sidebar:
+    st.markdown("### 🎨 Theme")
+    st.session_state.theme_mode = st.radio(
+        "Appearance",
+        options=["Dark", "Light"],
+        index=0 if st.session_state.theme_mode == "Dark" else 1,
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+    apply_theme_css(st.session_state.theme_mode)
+
     st.markdown("### 💬 Chats")
     if st.button("➕ New Chat", use_container_width=True):
         new_id, new_chat = create_empty_chat()
@@ -505,9 +613,14 @@ for idx, msg in enumerate(active_chat["messages"]):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if msg["role"] == "assistant":
-            speak_button(msg["content"], f"{st.session_state.active_chat_id}_{idx}", voice_label=st.session_state.voice_choice)
+            speak_button(
+                msg["content"],
+                f"{st.session_state.active_chat_id}_{idx}",
+                voice_label=st.session_state.voice_choice,
+                theme_mode=st.session_state.theme_mode,
+            )
 
-voice_input_bar(lang_code=mic_lang)
+voice_input_bar(lang_code=mic_lang, theme_mode=st.session_state.theme_mode)
 
 user_prompt = st.chat_input("Ask Muzaffar AI...")
 if user_prompt:
@@ -547,4 +660,5 @@ if user_prompt:
             reply,
             f"{st.session_state.active_chat_id}_live_{len(active_chat['messages'])}",
             voice_label=st.session_state.voice_choice,
+            theme_mode=st.session_state.theme_mode,
         )
